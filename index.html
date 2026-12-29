@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#110f10">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' about: blob:; font-src data:">
+<link rel="icon" href="data:,">
+<title>作品预览</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0b0a0b;color:#ecdfc9;color-scheme:dark}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 43%,#2b1e1a,#110f10 57%,#080808);font:16px/1.8 "Microsoft YaHei",sans-serif}
+main{display:flex;align-items:center;flex-direction:column;max-width:32em;padding:28px;text-align:center}
+svg{width:130px;stroke:#ccac7b;fill:none;margin:0 auto 10px}
+h1{font:normal clamp(22px,4.8vw,30px)/1.5 "Songti SC",STZhongsong,serif;letter-spacing:.13em;margin:8px 0}
+p{font-size:14px;color:#c1afa2;margin:.3em auto;letter-spacing:.025em}
+button{color:#e6c492;border:1px solid #a38a65;background:#382920;cursor:pointer;border-radius:4px;padding:.5em 1.8em;font:inherit;margin-top:1em}
+button:hover{background:#523520}iframe{position:fixed;inset:0;display:block;border:0;width:100%;height:100%;background:#0b0a0b} [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 130 25" aria-hidden="true"><path d="M0 12.5H43 M87 12.5H130 M65 1L76.5 12.5 65 24 53.5 12.5Z M65 8L69.5 12.5 65 17 60.5 12.5Z"/></svg>
+<h1 id="heading">请使用完整链接</h1>
+<p id="detail" role="status">请打开分享者发来的原始链接，保留井号（#）和后面的全部内容。</p>
+<button type="button" hidden id="again">重新加载</button>
+<noscript>请先启用 JavaScript，再打开完整链接。</noscript>
+</main>
+<script>
+'use strict';
+(async()=>{
+ const h=document.getElementById('heading'),d=document.getElementById('detail'),again=document.getElementById('again');
+ const show=(title,note,retry=false)=>{h.textContent=title;d.textContent=note;again.hidden=!retry};
+ again.onclick=()=>location.reload();
+ addEventListener('hashchange',()=>location.reload());
+ const part=location.hash.slice(1);
+ if(!/^[a-zA-Z0-9_-]{43}$/.test(part))return;
+ if(!window.isSecureContext||!window.crypto?.subtle||!('DecompressionStream' in window)){
+  show('请换用新版浏览器','请复制完整链接，用新版 Edge、Chrome 或 Safari 打开。');return
+ }
+ const entry='x00-dff6468c7c34df.bin';
+ const decode=b=>new TextDecoder().decode(b);
+ const unbase64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey('raw',unbase64(part),'AES-GCM',false,['decrypt']);
+ async function readPart(name,bytes){
+  const iv=bytes.subarray(0,12),additionalData=new TextEncoder().encode('viewer-v1/'+name.split('-')[0]);
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData,tagLength:128},key,bytes.subarray(12));
+  return new Uint8Array(raw);
+ }
+ async function download(){
+  for(let n=0;n<3;n++){
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),40000);
+   try{
+    const r=await fetch(entry,{referrerPolicy:'no-referrer',signal:ctrl.signal,cache:n?'reload':'default'});
+    if(!r.ok)throw Error('HTTP '+r.status);
+    const blob=new Uint8Array(await r.arrayBuffer());
+    if(blob.length!==1591910)throw Error('Size');
+    return blob;
+   }catch(err){if(n===2)throw err}finally{clearTimeout(timer)}
+   await new Promise(done=>setTimeout(done,700*(n+1)));
+  }
+ }
+ let bytes,app;
+ show('正在打开作品','正在加载首页，请稍候。');
+ try{bytes=await download()}
+ catch{show('连接中断','请检查网络，再试一次。',true);return}
+ try{
+  const content=await readPart(entry,bytes);
+  app=decode(await new Response(new Blob([content]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ }catch{show('链接未能打开','请重新复制分享者发来的完整链接。');return}
+ bytes=null;
+ Object.defineProperty(window,'readPart',{value:readPart});
+ const frame=document.createElement('iframe');
+ frame.title='作品预览';frame.allow='fullscreen; autoplay';frame.allowFullscreen=true;frame.referrerPolicy='no-referrer';
+ frame.onload=()=>{if(frame.contentDocument?.title)document.title=frame.contentDocument.title;frame.contentWindow.focus()};
+ frame.srcdoc=app;document.body.replaceChildren(frame);
+})().catch(()=>{document.getElementById('heading').textContent='暂时无法打开';document.getElementById('detail').textContent='请用新版浏览器重新打开完整链接。';document.getElementById('again').hidden=false});
+</script>
+</body>
+</html>
